@@ -1,0 +1,11 @@
+digit,test_acc_before,test_acc_after,effectiveness_pp,error_reduction_pct,best_augmentation
+0,0.987755,0.914286,-7.3469,-600.0,Translation
+1,0.880176,0.710132,-17.0044,-141.9118,Translation
+2,0.734496,0.832364,9.7868,36.8613,Shearing
+3,0.033663,0.786139,75.2475,77.8689,Shearing
+4,0.204684,0.587576,38.2892,48.1434,Shearing
+5,0.0,0.132287,13.2287,13.2287,Shearing
+6,0.0,0.971816,97.1816,97.1816,Shearing
+7,0.054475,0.495136,44.0661,46.6049,Shearing
+8,0.0,0.0,0.0,0.0,Rotation
+9,0.0,0.0,0.0,0.0,Rotation

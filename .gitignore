@@ -9,14 +9,7 @@ env/
 .ipynb_checkpoints/
 
 # Local outputs / artifacts
-output/
-mnist_lenet5_outputs/
-model/
-assets/
-img/
-all done deep assogn 2/
-final_submission/
-*.zip
+# (User requested to include all folders in the repo)
 
 # OS / editor
 .DS_Store

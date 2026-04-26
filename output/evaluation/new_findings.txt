@@ -1,0 +1,25 @@
+NEW FINDINGS FROM THIS EXPERIMENT
+==================================================
+
+1) Best augmentation per digit (from impact matrix):
+   - Digit 0: Translation
+   - Digit 1: Translation
+   - Digit 2: Shearing
+   - Digit 3: Shearing
+   - Digit 4: Shearing
+   - Digit 5: Shearing
+   - Digit 6: Shearing
+   - Digit 7: Shearing
+   - Digit 8: Rotation
+   - Digit 9: Rotation
+
+2) Digit benefiting most from augmentation: Digit 6 (gain=97.18 percentage points)
+3) Most confused digit even after augmentation: Digit 8 (post-aug accuracy=0.000)
+
+4) Shape-effectiveness relationship:
+   - Digits with loops (0,6,8,9) gained more on average than line-like digits (1,7), suggesting deformations help curved topology robustness.
+
+5) Model-level summary:
+   - Test accuracy before augmentation training: 0.3016
+   - Test accuracy after augmentation training:  0.5490
+   - Mean per-digit error reduction: -42.20%

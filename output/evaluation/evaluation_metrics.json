@@ -1,0 +1,41 @@
+{
+  "dataset": {
+    "mnist_train_used": 100,
+    "mnist_augmented": 500,
+    "mnist_test_evaluated": 10000,
+    "img_folder": "img"
+  },
+  "models": {
+    "path_100_original": "model\\lenet5_100_original.keras",
+    "path_500_augmented": "model\\lenet5_500_augmented.keras"
+  },
+  "test_set": {
+    "accuracy_before": 0.3016,
+    "accuracy_after": 0.549,
+    "accuracy_delta": 0.24740000000000006
+  },
+  "selected_100_images": {
+    "accuracy_before_model": 0.28,
+    "accuracy_after_model": 0.61
+  },
+  "insights": {
+    "digit_most_benefit": 6,
+    "digit_most_benefit_gain_pp": 97.18162839248434,
+    "digit_most_confused_after": 8,
+    "post_aug_accuracy_worst_digit": 0.0,
+    "shape_relation_summary": "Digits with loops (0,6,8,9) gained more on average than line-like digits (1,7), suggesting deformations help curved topology robustness.",
+    "mean_per_digit_error_reduction_pct": -42.20229262727075
+  },
+  "best_augmentation_per_digit": {
+    "0": "Translation",
+    "1": "Translation",
+    "2": "Shearing",
+    "3": "Shearing",
+    "4": "Shearing",
+    "5": "Shearing",
+    "6": "Shearing",
+    "7": "Shearing",
+    "8": "Rotation",
+    "9": "Rotation"
+  }
+}
