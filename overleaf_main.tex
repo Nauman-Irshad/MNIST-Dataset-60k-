@@ -1,0 +1,386 @@
+% =============================================================================
+% CSAL4333 - Assignment 2 | Overleaf-ready full project report
+% Upload your whole assignment folder to Overleaf (zip) keeping this structure:
+%   overleaf_main.tex          (this file — set as Main document)
+%   assets/                    (lenet5_figure2_architecture.png + optional yann_lecun.png)
+%   img/                       (100 PNGs + manifest.csv)
+%   model/                     (keras)
+%   output/evaluation/         (reports, CSV, figures/, saved_models/)
+%   colab_lenet5_mnist_augmentation.py
+%
+% In Overleaf: Menu → Upload → Project (zip). Compile with pdfLaTeX.
+% =============================================================================
+
+\documentclass[12pt,a4paper]{article}
+
+% Two-column body (magazine / IEEE Spectrum–style): title + TOC full width; then left/right columns.
+\usepackage[margin=0.85in,columnsep=0.28in]{geometry}
+\usepackage{dblfloatfix} % improves \texttt{figure*}/\texttt{table*} placement in \texttt{twocolumn} mode
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{verbatim}
+\usepackage{enumitem}
+\usepackage{url}
+\usepackage{calc}
+\usepackage{multicol}
+\usepackage{balance} % equal-height columns on last page in \texttt{twocolumn} mode
+
+% Split a wide comparison PNG into top (original) / bottom (augmented) for table columns
+\newsavebox{\augimgbox}
+\newcommand{\augOriginal}[2][4.0cm]{%
+  \sbox{\augimgbox}{\includegraphics[width=#1]{#2}}%
+  \includegraphics[width=#1,trim=0 {\dimexpr0.5\ht\augimgbox} 0 0,clip]{#2}}
+\newcommand{\augAfter}[2][4.0cm]{%
+  \sbox{\augimgbox}{\includegraphics[width=#1]{#2}}%
+  \includegraphics[width=#1,trim=0 0 0 {\dimexpr0.5\ht\augimgbox},clip]{#2}}
+
+% Figures: evaluation plots + paper assets (LeNet diagram, optional portrait)
+\graphicspath{{output/evaluation/figures/}{assets/}}
+
+\newcommand{\authorblock}{%
+  {\normalsize
+  Serial Number: \underline{\hspace{3.2cm}}\quad
+  Name: \underline{\hspace{4.5cm}}\quad
+  ID: \underline{\hspace{3.2cm}}\par}%
+}
+
+\title{\textbf{Introduction to Deep Learning | Assignment \#2}\\
+MNIST Label-Preserving Augmentation, LeNet-5, and Full Evaluation}
+\author{Serial Number: \underline{\hspace{3cm}} \quad Name: \underline{\hspace{4cm}} \quad ID: \underline{\hspace{3cm}}}
+\date{14 April 2026}
+
+\begin{document}
+
+% --- Title page with optional Yann LeCun portrait (upload assets/yann_lecun.png) ---
+\begin{titlepage}
+\vspace*{0.5cm}
+\begin{center}
+\IfFileExists{assets/yann_lecun.png}{%
+  \includegraphics[height=3.4cm]{assets/yann_lecun.png}\\[0.4em]
+  {\small \textbf{Yann LeCun} --- LeNet; \textit{Proc.\ IEEE} 1998.}\\[1em]
+}{%
+  \fcolorbox{black!30}{black!5}{\parbox[c][3.4cm][c]{3.8cm}{\centering\footnotesize
+  Optional:\\\texttt{assets/yann\_lecun.png}}}\\[0.5em]
+}
+{\LARGE\bfseries Introduction to Deep Learning \textbar{} Assignment \#2\par}
+\vspace{0.6em}
+{\large MNIST Label-Preserving Augmentation, LeNet-5, and Full Evaluation\par}
+\vspace{1.2em}
+\authorblock
+\vfill
+{\large 14 April 2026\par}
+\end{center}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+\twocolumn
+
+% -----------------------------------------------------------------------------
+\section{Background}
+\textbf{LeNet-5}~\cite{lecun1998} introduced convolutional feature extraction, subsampling, and dense layers trained end-to-end for document and digit recognition; the paper also used affine and elastic \textbf{training distortions} to improve robustness. Figure~\ref{fig:lenet5-paper} reproduces \textbf{Fig.~2}: the full architecture from input planes through feature maps to the output.
+
+\textbf{MNIST}~\cite{mnist-web} is the standard handwritten-digit benchmark: $28{\times}28$ grayscale images, 60{,}000 training and 10{,}000 test samples, 10 classes. This assignment fixes \textbf{100} labeled images on disk (\texttt{img/}), applies \textbf{five} label-preserving augmentations ($\rightarrow$ 500 extra training samples), and compares two LeNet-style models: one trained on 100 originals only, one on $100{+}500$ augmented images, with evaluation on the full test set and exported plots under \texttt{output/evaluation/figures/}.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{assets/lenet5_figure2_architecture.png}
+\caption{LeNet-5 (LeCun et al.\ 1998, Fig.~2). Our code: $28{\times}28$ input; Conv/Pool/FC + softmax (10 classes).}
+\label{fig:lenet5-paper}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{assets/cnn_mnist_architecture_diagram.png}
+\caption{Tutorial-style CNN for MNIST (illustrative); not identical layer-wise to Fig.~\ref{fig:lenet5-paper} or our \texttt{.keras} model.}
+\label{fig:cnn-mnist-tutorial}
+\end{figure*}
+
+% -----------------------------------------------------------------------------
+\section{What this project does}
+\textbf{Goal:} quantify how augmentation changes both training dynamics and test performance. \textbf{Steps:} (1)~sample and save 100 MNIST images; (2)~apply rotation, translation, scaling, shear, and elastic distortion; (3)~train two networks with the same LeNet-style topology; (4)~report confusion matrices, per-digit metrics, and prediction grids. All numeric results and PNGs in this PDF come from the bundled \texttt{output/evaluation/} run.
+
+% -----------------------------------------------------------------------------
+\onecolumn
+\section{Folder layout}\label{sec:structure}
+{\small
+\begin{multicols}{2}
+\noindent\textbf{Root}\\
+\texttt{overleaf\_main.tex} (this report), \texttt{colab\_lenet5\_mnist\_augmentation.py} (full pipeline).
+
+\medskip
+\noindent\textbf{\texttt{assets/}}\\
+\texttt{lenet5\_figure2\_architecture.png} (paper Fig.~2), \texttt{cnn\_mnist\_architecture\_diagram.png} (tutorial-style CNN), optional \texttt{yann\_lecun.png} for the title page.
+
+\medskip
+\noindent\textbf{\texttt{img/}}\\
+\texttt{000\_label\_0.png}--\texttt{099\_label\_9.png} and \texttt{manifest.csv} (100 files, 10 per digit).
+
+\columnbreak
+
+\noindent\textbf{\texttt{model/}}\\
+\texttt{lenet5\_100\_original.keras}, \texttt{lenet5\_500\_augmented.keras} (trained weights for the two regimes).
+
+\medskip
+\noindent\textbf{\texttt{output/evaluation/}}\\
+Metrics (\texttt{.csv}, \texttt{.json}), text reports, \texttt{figures/*.png} (plots for this PDF), and \texttt{saved\_models/} (copy of the two \texttt{.keras} files).
+
+\medskip
+\noindent\textbf{Optional}\\
+\texttt{mnist\_lenet5\_outputs/} may mirror plots during local runs; the report graphics path prefers \texttt{output/evaluation/figures/}.
+\end{multicols}
+}
+\twocolumn
+
+% -----------------------------------------------------------------------------
+\section{The 100 images (\texttt{img/})}
+Each PNG is $28{\times}28$ grayscale. Filenames \texttt{XXX\_label\_D.png} use a three-digit index \texttt{XXX} and digit label \texttt{D}. The table below maps each digit class to its index range; the same files drive augmentation, training reloads, and the prediction grid at the end of this report.
+
+% Index table
+\begin{table}[H]
+\centering
+\caption{Index ranges per digit (100 files total in \texttt{img/})}
+\begin{tabular}{@{}cc@{}}
+\toprule
+Digit & Filename indices \\
+\midrule
+0 & 000--009 \\
+1 & 010--019 \\
+2 & 020--029 \\
+3 & 030--039 \\
+4 & 040--049 \\
+5 & 050--059 \\
+6 & 060--069 \\
+7 & 070--079 \\
+8 & 080--089 \\
+9 & 090--099 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% -----------------------------------------------------------------------------
+\section{Augmentations (five types)}
+Augmentations are chosen to mimic natural handwriting variability while keeping labels unchanged. Hyperparameters (angles, shifts, elastic $\alpha,\sigma$) match the Python script so tables and figures stay consistent.
+
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Rotation} --- small angle (paper-style conservative range in code).
+    \item \textbf{Translation} --- few-pixel shift in $x$ and $y$.
+    \item \textbf{Scaling} --- includes global zoom and mild squeeze/stretch to $28\times 28$.
+    \item \textbf{Shearing} --- horizontal slant.
+    \item \textbf{Elastic distortion} --- $\alpha=15$, $\sigma=3$ (LeCun-style local warping).
+\end{enumerate}
+Total augmented training size: $100 \times 5 = 500$ images.
+
+% -----------------------------------------------------------------------------
+\section{Models (\texttt{model/} and \texttt{output/evaluation/saved\_models/})}
+\begin{table*}[t]
+\centering
+\begin{tabular}{@{}p{0.28\textwidth}p{0.66\textwidth}@{}}
+\toprule
+File & Description \\
+\midrule
+\texttt{lenet5\_100\_original.keras} & LeNet-5 trained only on the 100 images from \texttt{img/}. \\
+\texttt{lenet5\_500\_augmented.keras} & Same architecture trained on 500 augmented images. \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\noindent The \texttt{500}-sample model uses the same layer definitions and optimizer settings as the \texttt{100}-sample baseline; only the training set (originals vs.\ originals+augmented) differs. Saved files are referenced by the evaluation figures in Sections~\ref{sec:aug-figures}--\ref{sec:pred100}.
+
+% -----------------------------------------------------------------------------
+\onecolumn
+\section{Assignment Q1: Comparison table}
+Required columns; images from \texttt{comparison\_table\_*.png} (two rows per file). Here: \textbf{originals} = top half, \textbf{after} = bottom half (clipped).
+
+{\footnotesize
+\begin{longtable}{|c|p{2.2cm}|p{4.0cm}|>{\centering\arraybackslash}m{4.0cm}|>{\centering\arraybackslash}m{4.0cm}|}
+\caption{Five label-preserving augmentations (MNIST).}%
+\label{tab:aug-five}\\
+\hline
+\textbf{No.} & \textbf{Augmentation Type} & \textbf{Augmentation Description} & \textbf{Original Image} & \textbf{Image after Augmentation} \\
+\hline
+\endfirsthead
+\hline
+\textbf{No.} & \textbf{Augmentation Type} & \textbf{Augmentation Description} & \textbf{Original Image} & \textbf{Image after Augmentation} \\
+\hline
+\endhead
+\hline
+\endfoot
+1 &
+Rotation &
+Small random rotation (e.g.\ $\sim\pm 12^\circ$); label-preserving. &
+\augOriginal{comparison_table_1_rotation.png} &
+\augAfter{comparison_table_1_rotation.png} \\
+\hline
+2 &
+Translation &
+Few-pixel shift in $x,y$. &
+\augOriginal{comparison_table_2_translation.png} &
+\augAfter{comparison_table_2_translation.png} \\
+\hline
+3 &
+Scaling &
+Zoom / mild stretch; resized to $28{\times}28$. &
+\augOriginal{comparison_table_3_scaling.png} &
+\augAfter{comparison_table_3_scaling.png} \\
+\hline
+4 &
+Shearing &
+Small horizontal shear. &
+\augOriginal{comparison_table_4_shearing.png} &
+\augAfter{comparison_table_4_shearing.png} \\
+\hline
+5 &
+Elastic Distortion &
+Local smooth displacement fields ($\alpha{=}15$, $\sigma{=}3$ in code), similar in spirit to LeCun et al.\ (1998). Strong but usually label-preserving handwriting-like warping. &
+\augOriginal{comparison_table_5_elastic_distortion.png} &
+\augAfter{comparison_table_5_elastic_distortion.png} \\
+\hline
+\end{longtable}
+}
+\noindent\textit{Note:} If clipping looks misaligned in your PDF build, ensure the comparison PNGs are exactly the two-row layout from the script; alternatively insert the full-width figures in Section~\ref{sec:aug-figures} without splitting.
+\twocolumn
+
+% -----------------------------------------------------------------------------
+\section{Figures — augmentation and comparison tables}\label{sec:aug-figures}
+\noindent\textbf{How to read the on-image labels:} Each \textbf{augmented} panel shows (i)~\textit{what} was applied (augmentation name + random parameters from the code), (ii)~\textbf{$\Delta$\%} = percentage of pixels whose intensity changed by more than 25 gray levels vs.\ the original, (iii)~\textbf{MAD} = mean absolute intensity difference over all pixels. Comparison tables also draw \textcolor{red}{red contours} around changed regions. Values differ per random draw.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{all_augmentations_comparison.png}
+\caption{All five augmentations, one row each; columns are digits 0--9. Titles show operation, parameter text, $\Delta$\%, and MAD for that sample.}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\begin{subfigure}{\textwidth}
+\centering
+\includegraphics[width=0.9\textwidth]{comparison_table_1_rotation.png}
+\caption{Rotation}
+\end{subfigure}\\[0.6em]
+\begin{subfigure}{\textwidth}
+\centering
+\includegraphics[width=0.9\textwidth]{comparison_table_2_translation.png}
+\caption{Translation}
+\end{subfigure}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\begin{subfigure}{\textwidth}
+\centering
+\includegraphics[width=0.9\textwidth]{comparison_table_3_scaling.png}
+\caption{Scaling}
+\end{subfigure}\\[0.6em]
+\begin{subfigure}{\textwidth}
+\centering
+\includegraphics[width=0.9\textwidth]{comparison_table_4_shearing.png}
+\caption{Shearing}
+\end{subfigure}\\[0.6em]
+\begin{subfigure}{\textwidth}
+\centering
+\includegraphics[width=0.9\textwidth]{comparison_table_5_elastic_distortion.png}
+\caption{Elastic distortion}
+\end{subfigure}
+\caption{Per-augmentation comparison: \textbf{Before} = original MNIST crop; \textbf{After} = same sample transformed, with full parameter text, $\Delta$\%, MAD, and red change outline.}
+\end{figure*}
+
+% -----------------------------------------------------------------------------
+\section{Figures — evaluation on test set}
+\begin{figure*}[t]
+\centering
+\begin{subfigure}{0.48\textwidth}
+\includegraphics[width=\textwidth]{confusion_matrix_before.png}
+\caption{Confusion matrix (before)}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.48\textwidth}
+\includegraphics[width=\textwidth]{confusion_matrix_after.png}
+\caption{Confusion matrix (after)}
+\end{subfigure}
+\caption{Test-set confusion matrices.}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{per_digit_accuracy.png}
+\caption{Per-digit accuracy: before vs after augmentation training.}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{augmentation_effectiveness.png}
+\caption{Augmentation effectiveness score per digit.}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{misclassification_network.png}
+\caption{Misclassification pattern network (before and after).}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{confidence_distribution.png}
+\caption{Confidence score distribution on test predictions.}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{augmentation_impact_matrix.png}
+\caption{Augmentation impact matrix (accuracy gain by aug type and digit).}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{error_reduction.png}
+\caption{Error reduction percentage per digit.}
+\end{figure*}
+
+% -----------------------------------------------------------------------------
+\section{Predictions on all 100 \texttt{img/} samples}\label{sec:pred100}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{predictions_on_100_images.png}
+\caption{Each cell is an \textbf{original} image (no augmentation in this grid). Shown: index, true label, predictions from \texttt{lenet5\_100\_original} and \texttt{lenet5\_500\_augmented}, with softmax confidence (cf). OK/X = match with true label.}
+\end{figure*}
+
+\balance
+\onecolumn
+% -----------------------------------------------------------------------------
+\section{References}
+\begin{multicols}{2}
+\begin{thebibliography}{99}
+
+\bibitem{lecun1998}
+Y. LeCun, L. Bottou, Y. Bengio, and P. Haffner,
+``Gradient-Based Learning Applied to Document Recognition,''
+\textit{Proceedings of the IEEE}, vol.~86, no.~11, pp.~2278--2324, Nov. 1998.
+
+\bibitem{mnist-web}
+Y. LeCun, C. Cortes, and C. J.~C. Burges,
+``The MNIST database of handwritten digits,'' 1998. Available: \url{http://yann.lecun.com/exdb/mnist/}
+
+\bibitem{hull1994}
+J.~J. Hull,
+``A database for handwritten text recognition research,''
+\textit{IEEE Transactions on Pattern Analysis and Machine Intelligence}, vol.~16, no.~5, pp.~550--554, May 1994.
+
+\bibitem{deng2012}
+L. Deng,
+``The MNIST database of handwritten digit images for machine learning research,''
+\textit{IEEE Signal Processing Magazine}, vol.~29, no.~6, pp.~141--142, Nov. 2012.
+
+\end{thebibliography}
+\end{multicols}
+
+\noindent\textit{Figure credits:} Figure~\ref{fig:lenet5-paper} reproduces Fig.~2 from~\cite{lecun1998}. Figure~\ref{fig:cnn-mnist-tutorial} is an illustrative CNN diagram (common in MNIST tutorials); \textbf{your code} uses the LeNet-5--style stack in \texttt{colab\_lenet5\_mnist\_augmentation.py}, which may differ in layer sizes/activations from generic PyTorch diagrams.
+
+\end{document}
